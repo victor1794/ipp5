@@ -1,0 +1,453 @@
+cd 'C:\Users\VCLA\Documents\MIREA\Objects\iip\pr2 ipp\5'
+cd 'C:\Users\VCLA\Documents\MIREA\Objects\iip\pr2 ipp\5\server'
+npm.cmd start
+
+
+Создание контакта
+$contact = @{
+>>     username = "Lynov"
+>>     email = "lynov@example.com"
+>>     telephone = @{
+>>         mobile = "+10000000001"
+>>         home = "+10000000002"
+>>     }
+>> } | ConvertTo-Json -Depth 5
+>>
+>> $created = Invoke-RestMethod `
+>>     -Uri "http://localhost:8080/v1/contact" `
+>>     -Method Post `
+>>     -ContentType "application/json" `
+>>     -Body $contact
+>>
+>> $created | Format-List
+
+
+
+Списоак контактов
+Invoke-RestMethod "http://localhost:8080/v1/contact" |
+>>     ConvertTo-Json -Depth 5
+
+
+
+Обновление
+$updatedContact = @{
+>>     username = "Lynov Updated"
+>>     email = "updated@example.com"
+>>     telephone = @{
+>>         mobile = "+10000000003"
+>>         home = "+10000000004"
+>>     }
+>> } | ConvertTo-Json -Depth 5
+>>
+>> $updated = Invoke-RestMethod `
+>>     -Uri "http://localhost:8080/v1/contact/$($created._uid)" `
+>>     -Method Put `
+>>     -ContentType "application/json" `
+>>     -Body $updatedContact
+>>
+>> $updated | Format-List
+
+
+
+Удаление
+Invoke-RestMethod `
+>>     -Uri "http://localhost:8080/v1/contact/$($created._uid)" `
+>>     -Method Delete
+
+
+
+Client
+cd "C:\Users\VCLA\Documents\MIREA\Objects\iip\pr2 ipp\5"
+npx.cmd -y @angular/cli@22 new client --directory client --routing=false --style=css --skip-git --skip-tests --ssr=false --defaults
+cd client
+@'
+import { Injectable } from '@angular/core';
+
+export interface Contact {
+  _uid: string;
+  username: string;
+  email: string;
+  telephone: { mobile: string; home: string };
+}
+
+export type ContactInput = Omit<Contact, '_uid'>;
+
+@Injectable({ providedIn: 'root' })
+export class ContactService {
+  private url = 'http://localhost:8080/v1/contact';
+
+  private async request<T>(url: string, options?: RequestInit): Promise<T> {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    return response.json() as Promise<T>;
+  }
+
+  getAll() {
+    return this.request<Contact[]>(this.url);
+  }
+
+  getById(id: string) {
+    return this.request<Contact>(`${this.url}/${id}`);
+  }
+
+  create(contact: ContactInput) {
+    return this.request<Contact>(this.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(contact)
+    });
+  }
+
+  update(id: string, contact: ContactInput) {
+    return this.request<Contact>(`${this.url}/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(contact)
+    });
+  }
+
+  remove(id: string) {
+    return this.request<{ message: string }>(`${this.url}/${id}`, {
+      method: 'DELETE'
+    });
+  }
+
+  removeAll() {
+    return this.request<{ deletedCount: number }>(this.url, {
+      method: 'DELETE'
+    });
+  }
+}
+'@ | Set-Content -Encoding utf8 src\app\contact.service.ts
+
+@'
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Contact, ContactInput, ContactService } from './contact.service';
+
+@Component({
+  selector: 'app-root',
+  standalone: true,
+  imports: [FormsModule],
+  templateUrl: './app.html',
+  styleUrl: './app.css'
+})
+export class App implements OnInit {
+  private service = inject(ContactService);
+
+  contacts = signal<Contact[]>([]);
+  selectedId = signal<string | null>(null);
+  error = signal('');
+  busy = signal(false);
+
+  form: ContactInput = this.emptyForm();
+
+  private emptyForm(): ContactInput {
+    return {
+      username: '',
+      email: '',
+      telephone: { mobile: '', home: '' }
+    };
+  }
+
+  ngOnInit() {
+    void this.load();
+  }
+
+  async load() {
+    try {
+      this.contacts.set(await this.service.getAll());
+    } catch (e) {
+      this.error.set('Failed to load contacts');
+    }
+  }
+
+  reset() {
+    this.selectedId.set(null);
+    this.form = this.emptyForm();
+    this.error.set('');
+  }
+
+  async edit(contact: Contact) {
+    try {
+      const data = await this.service.getById(contact._uid);
+      this.form = {
+        username: data.username,
+        email: data.email,
+        telephone: { ...data.telephone }
+      };
+      this.selectedId.set(data._uid);
+      this.error.set('');
+    } catch (e) {
+      this.error.set('Failed to load contact');
+    }
+  }
+
+  async save() {
+    if (!this.form.username.trim() || !this.form.email.trim()) return;
+
+    this.busy.set(true);
+    this.error.set('');
+
+    try {
+      const id = this.selectedId();
+
+      if (id) {
+        await this.service.update(id, this.form);
+      } else {
+        await this.service.create(this.form);
+      }
+
+      this.reset();
+      await this.load();
+    } catch (e) {
+      this.error.set('Failed to save contact');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async remove(contact: Contact) {
+    if (!confirm(`Delete ${contact.username}?`)) return;
+
+    try {
+      await this.service.remove(contact._uid);
+      this.reset();
+      await this.load();
+    } catch (e) {
+      this.error.set('Failed to delete contact');
+    }
+  }
+
+  async clearAll() {
+    if (!confirm('Delete ALL contacts?')) return;
+
+    try {
+      await this.service.removeAll();
+      this.reset();
+      await this.load();
+    } catch (e) {
+      this.error.set('Failed to clear contacts');
+    }
+  }
+}
+'@ | Set-Content -Encoding utf8 src\app\app.ts
+
+@'
+<div class="container">
+  <header>
+    <div>
+      <h1>Phone Contacts</h1>
+      <p>REST API + Angular + MongoDB</p>
+    </div>
+    <span class="counter">{{ contacts().length }} contacts</span>
+  </header>
+
+  @if (error()) {
+    <div class="error">{{ error() }}</div>
+  }
+
+  <main>
+    <section class="panel">
+      <div class="panel-title">
+        <h2>Contacts</h2>
+        <button class="primary" (click)="reset()">+ New contact</button>
+      </div>
+
+      @for (contact of contacts(); track contact._uid) {
+        <div class="contact">
+          <div class="avatar">{{ contact.username.charAt(0).toUpperCase() }}</div>
+          <div class="details">
+            <strong>{{ contact.username }}</strong>
+            <small>{{ contact.email }}</small>
+            <small>{{ contact.telephone.mobile }}</small>
+          </div>
+          <button (click)="edit(contact)">Edit</button>
+          <button class="danger" (click)="remove(contact)">Delete</button>
+        </div>
+      } @empty {
+        <p class="empty">No contacts yet. Create your first contact.</p>
+      }
+
+      <button class="clear" (click)="clearAll()" [disabled]="contacts().length === 0">
+        Delete all contacts
+      </button>
+    </section>
+
+    <section class="panel">
+      <h2>{{ selectedId() ? 'Edit contact' : 'New contact' }}</h2>
+
+      <form (ngSubmit)="save()">
+        <label>Name</label>
+        <input name="username" [(ngModel)]="form.username"
+               placeholder="Lynov" required>
+
+        <label>Email</label>
+        <input name="email" type="email" [(ngModel)]="form.email"
+               placeholder="lynov@example.com" required>
+
+        <label>Mobile phone</label>
+        <input name="mobile" [(ngModel)]="form.telephone.mobile"
+               placeholder="+10000000001">
+
+        <label>Home phone</label>
+        <input name="home" [(ngModel)]="form.telephone.home"
+               placeholder="+10000000002">
+
+        <div class="actions">
+          <button class="primary" type="submit" [disabled]="busy()">
+            {{ selectedId() ? 'Save changes' : 'Create contact' }}
+          </button>
+          <button type="button" (click)="reset()">Cancel</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>
+'@ | Set-Content -Encoding utf8 src\app\app.html
+
+@'
+:host {
+  display: block;
+  min-height: 100vh;
+  background: #f3f5f9;
+  color: #202b3c;
+  font-family: Arial, sans-serif;
+}
+
+.container { max-width: 1150px; margin: auto; padding: 45px 24px; }
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+h1 { margin: 0 0 7px; font-size: 30px; }
+h2 { margin: 0 0 22px; font-size: 21px; }
+header p { color: #697586; margin: 0; }
+.counter { background: #e2eafe; color: #295bb4; padding: 10px 15px; border-radius: 20px; }
+main { display: grid; grid-template-columns: 1.2fr 1fr; gap: 25px; }
+.panel { background: white; border-radius: 14px; padding: 25px; box-shadow: 0 4px 20px #0000000a; }
+.panel-title { display: flex; justify-content: space-between; align-items: center; }
+.contact { display: flex; gap: 12px; align-items: center; padding: 17px 0; border-bottom: 1px solid #e8ebf0; }
+.avatar { width: 43px; height: 43px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: #e2eafe; color: #295bb4; font-weight: bold; }
+.details { flex: 1; min-width: 0; }
+.details strong, .details small { display: block; overflow-wrap: anywhere; }
+.details small { color: #697586; margin-top: 5px; }
+button { border: 1px solid #d5dce7; background: white; border-radius: 7px; padding: 10px 13px; cursor: pointer; }
+button:hover { background: #f0f3f8; }
+button:disabled { opacity: .5; cursor: default; }
+.primary { color: white; background: #3569d8; border-color: #3569d8; }
+.primary:hover { background: #2857bb; }
+.danger { color: #c73333; }
+.clear { margin-top: 25px; color: #c73333; }
+.empty { color: #697586; padding: 30px 0; }
+label { display: block; font-size: 14px; margin: 18px 0 7px; font-weight: bold; }
+input { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid #d5dce7; border-radius: 7px; font: inherit; }
+input:focus { outline: 2px solid #8daef5; }
+.actions { display: flex; gap: 10px; margin-top: 25px; }
+.error { background: #fff0f0; color: #b42323; padding: 12px; margin-bottom: 18px; border-radius: 7px; }
+@media (max-width: 800px) {
+  main { grid-template-columns: 1fr; }
+  .container { padding: 25px 15px; }
+}
+'@ | Set-Content -Encoding utf8 src\app\app.css
+
+
+
+
+
+
+HEROKU
+
+# Angular: обращаемся к API по относительному адресу
+$file = "client\src\app\contact.service.ts"
+$code = Get-Content $file -Raw
+$code = $code.Replace(
+    "http://localhost:8080/v1/contact",
+    "/v1/contact"
+)
+Set-Content -Path $file -Value $code -Encoding UTF8
+
+# Проксирование API при локальной разработке
+@'
+{
+  "/v1": {
+    "target": "http://localhost:8080",
+    "secure": false,
+    "changeOrigin": true
+  }
+}
+'@ | Set-Content "client\proxy.conf.json" -Encoding UTF8
+
+npm.cmd --prefix client pkg set "scripts.start=ng serve --proxy-config proxy.conf.json"
+
+# Express: переменные окружения и раздача Angular
+$file = "server\server.js"
+$code = Get-Content $file -Raw
+
+$code = $code.Replace(
+    'const cors = require("cors");',
+    'const cors = require("cors");' + "`r`n" + 'const path = require("path");'
+)
+
+$code = $code.Replace(
+    'const PORT = 8080;',
+    'const PORT = process.env.PORT || 8080;'
+)
+
+$code = $code.Replace(
+    'const MONGO_URL = "mongodb://127.0.0.1:27017";',
+    'const MONGO_URL = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017";'
+)
+
+$staticCode = @'
+const publicDir = path.join(__dirname, "..", "client", "dist", "client", "browser");
+
+app.use(express.static(publicDir));
+
+app.use((req, res, next) => {
+    if (req.method === "GET" && !req.path.startsWith("/v1/")) {
+        return res.sendFile(path.join(publicDir, "index.html"));
+    }
+    next();
+});
+
+'@
+
+$marker = "// Connect to MongoDB and start server"
+if (-not $code.Contains($marker)) { throw "Server marker not found" }
+
+$code = $code.Replace($marker, $staticCode + $marker)
+Set-Content -Path $file -Value $code -Encoding UTF8
+
+# Корневой package.json для Heroku
+npm.cmd init -y
+npm.cmd install express cors mongodb
+
+npm.cmd pkg set "scripts.start=node server/server.js"
+npm.cmd pkg set "scripts.heroku-postbuild=npm --prefix client ci --include=dev && npm --prefix client run build"
+npm.cmd pkg set "engines.node=26.x"
+
+# Git: не загружаем зависимости и секреты
+@'
+node_modules/
+**/node_modules/
+client/dist/
+.env
+'@ | Set-Content ".gitignore" -Encoding ASCII
+
+npm.cmd --prefix client run build
+npm.cmd start
+
+
+	
+
+$env:MONGODB_URI = Read-Host mongodb+srv://IPP5%:79057905@cluster0.a3wgltx.mongodb.net/
+npm.cmd start
+
+mongodb+srv://IPP:79057905@cluster0.a3wgltx.mongodb.net/
+
+mongodb://IPP:79057905@ac-k0owrnj-shard-00-00.a3wgltx.mongodb.net:27017,ac-k0owrnj-shard-00-01.a3wgltx.mongodb.net:27017,ac-k0owrnj-shard-00-02.a3wgltx.mongodb.net:27017/?ssl=true&replicaSet=atlas-boxvo3-shard-0&authSource=admin
+
+
+
+git remote add origin https://github.com/victor1794/ipp5.git
+git push -u origin main

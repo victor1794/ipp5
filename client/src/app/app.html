@@ -1,0 +1,70 @@
+﻿<div class="container">
+  <header>
+    <div>
+      <h1>Phone Contacts</h1>
+      <p>REST API + Angular + MongoDB</p>
+    </div>
+    <span class="counter">{{ contacts().length }} contacts</span>
+  </header>
+
+  @if (error()) {
+    <div class="error">{{ error() }}</div>
+  }
+
+  <main>
+    <section class="panel">
+      <div class="panel-title">
+        <h2>Contacts</h2>
+        <button class="primary" (click)="reset()">+ New contact</button>
+      </div>
+
+      @for (contact of contacts(); track contact._uid) {
+        <div class="contact">
+          <div class="avatar">{{ contact.username.charAt(0).toUpperCase() }}</div>
+          <div class="details">
+            <strong>{{ contact.username }}</strong>
+            <small>{{ contact.email }}</small>
+            <small>{{ contact.telephone.mobile }}</small>
+          </div>
+          <button (click)="edit(contact)">Edit</button>
+          <button class="danger" (click)="remove(contact)">Delete</button>
+        </div>
+      } @empty {
+        <p class="empty">No contacts yet. Create your first contact.</p>
+      }
+
+      <button class="clear" (click)="clearAll()" [disabled]="contacts().length === 0">
+        Delete all contacts
+      </button>
+    </section>
+
+    <section class="panel">
+      <h2>{{ selectedId() ? 'Edit contact' : 'New contact' }}</h2>
+
+      <form (ngSubmit)="save()">
+        <label>Name</label>
+        <input name="username" [(ngModel)]="form.username"
+               placeholder="Lynov" required>
+
+        <label>Email</label>
+        <input name="email" type="email" [(ngModel)]="form.email"
+               placeholder="lynov@example.com" required>
+
+        <label>Mobile phone</label>
+        <input name="mobile" [(ngModel)]="form.telephone.mobile"
+               placeholder="+10000000001">
+
+        <label>Home phone</label>
+        <input name="home" [(ngModel)]="form.telephone.home"
+               placeholder="+10000000002">
+
+        <div class="actions">
+          <button class="primary" type="submit" [disabled]="busy()">
+            {{ selectedId() ? 'Save changes' : 'Create contact' }}
+          </button>
+          <button type="button" (click)="reset()">Cancel</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>

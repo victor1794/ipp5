@@ -1,0 +1,39 @@
+﻿:host {
+  display: block;
+  min-height: 100vh;
+  background: #f3f5f9;
+  color: #202b3c;
+  font-family: Arial, sans-serif;
+}
+
+.container { max-width: 1150px; margin: auto; padding: 45px 24px; }
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+h1 { margin: 0 0 7px; font-size: 30px; }
+h2 { margin: 0 0 22px; font-size: 21px; }
+header p { color: #697586; margin: 0; }
+.counter { background: #e2eafe; color: #295bb4; padding: 10px 15px; border-radius: 20px; }
+main { display: grid; grid-template-columns: 1.2fr 1fr; gap: 25px; }
+.panel { background: white; border-radius: 14px; padding: 25px; box-shadow: 0 4px 20px #0000000a; }
+.panel-title { display: flex; justify-content: space-between; align-items: center; }
+.contact { display: flex; gap: 12px; align-items: center; padding: 17px 0; border-bottom: 1px solid #e8ebf0; }
+.avatar { width: 43px; height: 43px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: #e2eafe; color: #295bb4; font-weight: bold; }
+.details { flex: 1; min-width: 0; }
+.details strong, .details small { display: block; overflow-wrap: anywhere; }
+.details small { color: #697586; margin-top: 5px; }
+button { border: 1px solid #d5dce7; background: white; border-radius: 7px; padding: 10px 13px; cursor: pointer; }
+button:hover { background: #f0f3f8; }
+button:disabled { opacity: .5; cursor: default; }
+.primary { color: white; background: #3569d8; border-color: #3569d8; }
+.primary:hover { background: #2857bb; }
+.danger { color: #c73333; }
+.clear { margin-top: 25px; color: #c73333; }
+.empty { color: #697586; padding: 30px 0; }
+label { display: block; font-size: 14px; margin: 18px 0 7px; font-weight: bold; }
+input { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid #d5dce7; border-radius: 7px; font: inherit; }
+input:focus { outline: 2px solid #8daef5; }
+.actions { display: flex; gap: 10px; margin-top: 25px; }
+.error { background: #fff0f0; color: #b42323; padding: 12px; margin-bottom: 18px; border-radius: 7px; }
+@media (max-width: 800px) {
+  main { grid-template-columns: 1fr; }
+  .container { padding: 25px 15px; }
+}
